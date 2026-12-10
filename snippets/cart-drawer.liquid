@@ -25,28 +25,6 @@
     </div>
   </div>
 
-  <!-- Free Shipping Progress Bar -->
-  {%- assign threshold_amount = settings.free_shipping_threshold | default: 1499 | times: 100 -%}
-  <div class="shipping-progress-container" data-threshold="{{ threshold_amount }}">
-    <div class="shipping-progress-text" id="shipping-progress-text">
-      {%- if cart.total_price >= threshold_amount -%}
-        <div class="shipping-unlocked">
-          {% render 'icon-sparkles' %}
-          <span>{{ 'sections.cart.free_shipping_eligible' | t }}</span>
-        </div>
-      {%- else -%}
-        {%- assign remaining = threshold_amount | minus: cart.total_price -%}
-        <div class="shipping-remaining">
-          <span>Add <strong>{{ remaining | money }}</strong> more for Complimentary Express Shipping</span>
-        </div>
-      {%- endif -%}
-    </div>
-    {%- assign progress_pct = cart.total_price | times: 100.0 | divided_by: threshold_amount | at_most: 100 -%}
-    <div class="shipping-progress-bar">
-      <div class="shipping-progress-fill" id="shipping-progress-fill" style="width: {{ progress_pct }}%;"></div>
-    </div>
-  </div>
-
   <!-- Items Body -->
   <div class="drawer-body">
     <div class="cart-empty-state" id="cart-drawer-empty"{% if cart.item_count > 0 %} style="display: none;"{% endif %}>

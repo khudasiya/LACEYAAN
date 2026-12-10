@@ -892,9 +892,6 @@
 
     subText(rate) {
       if (/local/i.test(rate.name)) return `Free for PIN ${this.LOCAL_PINS.join(', ')} (VIT Vellore)`;
-      const d = rate.days;
-      if (d.length >= 2 && d[0] !== d[1]) return `Delivered in about ${d[0]}–${d[1]} days`;
-      if (d.length >= 1 && d[0] > 0) return `Delivered in about ${d[0]} day${d[0] === 1 ? '' : 's'}`;
       return '';
     }
 
@@ -3927,12 +3924,16 @@
   }
 
   /* ==========================================================================
-     Pincode Delivery Estimator ("Before 20 December")
+     Pincode Delivery Estimator (today + 10 days)
      ========================================================================== */
   class PincodeChecker {
     constructor() {
       this.STORAGE_KEY = 'laceyaan_delivery_pincode';
-      this.TARGET_DATE_TEXT = 'Before 20 December';
+      // Estimated delivery: today + DELIVERY_DAYS, e.g. "Before 20 December"
+      this.DELIVERY_DAYS = 10;
+      const eta = new Date();
+      eta.setDate(eta.getDate() + this.DELIVERY_DAYS);
+      this.TARGET_DATE_TEXT = `Before ${eta.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })}`;
       this.init();
     }
 
@@ -4044,6 +4045,8 @@
       if (errorBox) errorBox.style.display = 'none';
       if (resultBox) resultBox.style.display = 'block';
       if (displayEl) displayEl.textContent = code;
+      const dateEl = widget.querySelector('[data-pincode-date]');
+      if (dateEl) dateEl.textContent = this.TARGET_DATE_TEXT;
 
       // Collapsed drawer row: surface the result without needing to expand it
       const summaryEl = widget.querySelector('[data-pincode-summary]');

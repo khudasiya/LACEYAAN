@@ -1,6 +1,6 @@
 {% comment %}
   LACEYAAN Atelier Delivery Pincode Checker
-  Allows customers to verify express delivery date ("Before 20 December")
+  Shows an estimated delivery date: today + 10 days (assets/theme.js PincodeChecker)
   Accepts context: 'drawer', 'cart-page', 'product'
   In the cart drawer it renders as a collapsed one-line row so it does not
   push the bag items out of view; tapping it reveals the pincode form.
@@ -62,14 +62,14 @@
     </div>
   </div>
 
-  <!-- Success / Result Box (Always delivers before 20 December as required) -->
+  <!-- Success / Result Box (estimated date = today + 10 days) -->
   <div class="pincode-result" data-pincode-result style="display: none;">
     <div class="pincode-success-row">
       <span class="pincode-check-icon" aria-hidden="true">✓</span>
       <div class="pincode-message-content">
         <p class="pincode-delivery-date">
           Delivering to <strong data-pincode-display>------</strong>:
-          <span class="date-highlight">Before 20 December</span>
+          <span class="date-highlight" data-pincode-date>Before {{ 'now' | date: '%s' | plus: 864000 | date: '%-d %B' }}</span>
         </p>
         <p class="pincode-delivery-sub">
           Complimentary Express Dispatch &bull; COD &amp; Prepaid Available
