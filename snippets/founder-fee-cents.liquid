@@ -2,9 +2,10 @@
   Single source of truth for the "Hand Delivered by Founder" fee, in paise.
   MUST match the "Hand Delivered by Founder" shipping rate in
   Shopify admin > Settings > Shipping and delivery (that rate is what
-  checkout actually charges). 300000 = Rs. 3,000.
+  checkout actually charges). 0 = free (shown as "FREE").
+  Now the "LACEYAAN VIT Exclusive" local delivery zone, PIN 632014, price Rs. 0.
 
   Usage: {%- capture fee -%}{% render 'founder-fee-cents' %}{%- endcapture -%}
          {%- assign fee_cents = fee | plus: 0 -%}
 {%- endcomment -%}
-300000
+0

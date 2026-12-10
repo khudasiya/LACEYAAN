@@ -724,6 +724,7 @@
       // Fee comes from snippets/founder-fee-cents.liquid via data-founder-fee
       const feeEl = document.querySelector('#cart-delivery-selector[data-founder-fee], #drawer-delivery-selector[data-founder-fee]');
       this.FEE_CENTS = feeEl ? (parseInt(feeEl.dataset.founderFee, 10) || 0) : 0;
+      this.FEE_TEXT = this.FEE_CENTS > 0 ? Utils.formatMoney(this.FEE_CENTS) : 'FREE';
       this.STORAGE_KEY = 'laceyaan_founder_delivery';
 
       this.init();
@@ -800,9 +801,9 @@
       const velloreAddress = (addressInput && addressInput.value) ? addressInput.value.trim() : '';
 
       const attributes = {
-        'Delivery Method': selected ? `Hand Delivered by Founder (${Utils.formatMoney(this.FEE_CENTS)} - Only available in Vellore)` : 'Standard Atelier Shipping',
-        'Founder Delivery Fee': selected ? Utils.formatMoney(this.FEE_CENTS) : '',
-        'Delivery City': selected ? 'Only available in Vellore' : '',
+        'Delivery Method': selected ? `Hand Delivered by Founder (${this.FEE_TEXT} - VIT Vellore 632014)` : 'Standard Atelier Shipping',
+        'Founder Delivery Fee': selected ? this.FEE_TEXT : '',
+        'Delivery City': selected ? 'VIT Vellore (PIN 632014)' : '',
         'delivery_method': selected ? 'Hand Delivered by Founder' : 'Standard'
       };
 
@@ -872,10 +873,10 @@
         if (drawerTotalRow) drawerTotalRow.style.display = selected ? 'flex' : 'none';
 
         if (drawerAttrMethod) {
-          drawerAttrMethod.value = selected ? `Hand Delivered by Founder (${Utils.formatMoney(this.FEE_CENTS)} - Vellore Only)` : 'Standard Atelier Shipping';
+          drawerAttrMethod.value = selected ? `Hand Delivered by Founder (${this.FEE_TEXT} - VIT Vellore 632014)` : 'Standard Atelier Shipping';
         }
         if (drawerAttrFee) {
-          drawerAttrFee.value = selected ? Utils.formatMoney(this.FEE_CENTS) : '';
+          drawerAttrFee.value = selected ? this.FEE_TEXT : '';
         }
 
         if (drawerSubtotalEl && drawerFinalTotalEl) {

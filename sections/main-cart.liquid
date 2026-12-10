@@ -109,6 +109,7 @@
               {%- endif -%}
               {%- capture founder_fee_raw -%}{% render 'founder-fee-cents' %}{%- endcapture -%}
               {%- assign founder_fee_cents = founder_fee_raw | strip | plus: 0 -%}
+              {%- if founder_fee_cents == 0 -%}{%- assign founder_fee_text = 'FREE' -%}{%- assign founder_fee_label = 'FREE' -%}{%- else -%}{%- capture founder_fee_text -%}{{ founder_fee_cents | money }}{%- endcapture -%}{%- capture founder_fee_label -%}+ {{ founder_fee_cents | money }}{%- endcapture -%}{%- endif -%}
               <div class="cart-delivery-selector-card" id="cart-delivery-selector" data-founder-fee="{{ founder_fee_cents }}">
                 <div class="delivery-selector-header">
                   <span class="delivery-selector-title">Select Delivery Experience</span>
@@ -143,7 +144,7 @@
                     <input 
                       type="radio" 
                       name="attributes[delivery_method]" 
-                      value="Hand Delivered by Founder ({{ founder_fee_cents | money }} - Vellore Only)" 
+                      value="Hand Delivered by Founder ({{ founder_fee_text }} - VIT Vellore 632014)" 
                       class="delivery-radio-input visually-hidden"
                       {% if is_founder %}checked{% endif %}
                       data-delivery-radio="founder"
@@ -155,9 +156,9 @@
                       <div class="delivery-box-top">
                         <div class="delivery-name-group">
                           <span class="delivery-name founder-name">{{ section.settings.founder_delivery_title | default: 'Hand Delivered by Founder' }}</span>
-                          <span class="delivery-vellore-badge">{{ section.settings.founder_delivery_badge | default: 'Only available in Vellore' }}</span>
+                          <span class="delivery-vellore-badge">{{ section.settings.founder_delivery_badge | default: 'Only for VIT Vellore · PIN 632014' }}</span>
                         </div>
-                        <span class="delivery-price founder-price">+ {{ founder_fee_cents | money }}</span>
+                        <span class="delivery-price founder-price{% if founder_fee_cents == 0 %} free{% endif %}">{{ founder_fee_label }}</span>
                       </div>
                       <p class="delivery-desc">{{ section.settings.founder_delivery_desc | default: 'White-glove personal hand delivery and custom lace fitting directly by the LACEYAAN founder.' }}</p>
                     </div>
@@ -177,7 +178,7 @@
                     placeholder="e.g. VIT Vellore Mens/Womens Hostel Block, Room No., or Street Address..." 
                     value="{{ cart.attributes['founder_delivery_vellore_address'] | escape }}"
                   >
-                  <span class="founder-vellore-hint">Our founder will personally coordinate dispatch time directly via your checkout phone number.</span>
+                  <span class="founder-vellore-hint">At checkout, enter PIN 632014 and choose <strong>Local delivery</strong>. Our founder will coordinate the drop-off on your checkout phone number.</span>
                 </div>
               </div>
             {%- endif -%}
@@ -196,9 +197,9 @@
             <div class="founder-fee-row" id="cart-founder-fee-row"{% unless is_founder %} style="display: none;"{% endunless %}>
               <div class="fee-meta">
                 <span class="fee-title">Hand Delivered by Founder</span>
-                <span class="fee-badge">Vellore Only</span>
+                <span class="fee-badge">VIT · 632014</span>
               </div>
-              <span class="fee-amount" id="cart-page-founder-fee">+ {{ founder_fee_cents | money }}</span>
+              <span class="fee-amount" id="cart-page-founder-fee">{{ founder_fee_label }}</span>
             </div>
 
             <!-- Final Checkout Total Row -->
@@ -260,7 +261,7 @@
       "type": "text",
       "id": "founder_delivery_badge",
       "label": "Availability Tag / Badge",
-      "default": "Only available in Vellore"
+      "default": "Only for VIT Vellore · PIN 632014"
     },
     {
       "type": "textarea",
