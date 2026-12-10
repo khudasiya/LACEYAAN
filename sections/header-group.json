@@ -55,13 +55,6 @@
             "badge": "ATELIER CRAFT",
             "text": "Slow shuttle-loom Japanese cotton with solid CNC naval brass aglets."
           }
-        },
-        "quote_7": {
-          "type": "announcement",
-          "settings": {
-            "badge": "FREE SHIPPING",
-            "text": "Complimentary express courier delivery across India on orders over ₹1,499."
-          }
         }
       },
       "block_order": [
@@ -70,8 +63,7 @@
         "quote_3",
         "quote_4",
         "quote_5",
-        "quote_6",
-        "quote_7"
+        "quote_6"
       ],
       "settings": {
         "show_announcement": true,
