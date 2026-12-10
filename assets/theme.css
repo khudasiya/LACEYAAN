@@ -13235,3 +13235,42 @@ input[name="quantity"]::-webkit-inner-spin-button {
     text-align: right;
   }
 }
+
+/* ==========================================================================
+   Delivery options (bag + cart page): same list as checkout
+   ========================================================================== */
+.shipping-options-msg {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px dashed rgba(0, 0, 0, 0.18);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  color: #6b6459;
+  text-transform: none;
+}
+
+.shipping-options-note {
+  margin: 0.9rem 0 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+  color: #6b6459;
+  text-transform: none;
+}
+
+.shipping-options-list .delivery-option-box {
+  cursor: pointer;
+}
+
+.shipping-options-list .delivery-name {
+  overflow-wrap: anywhere;
+}
+
+.drawer-delivery-pills .pill-title {
+  overflow-wrap: anywhere;
+}
+
+.drawer-delivery-pills .shipping-options-msg {
+  padding: 0.7rem 0.8rem;
+  font-size: 0.72rem;
+}

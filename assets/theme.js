@@ -719,257 +719,328 @@
   /* ==========================================================================
      3B. Delivery Method Manager (Founder Hand Delivery vs Standard)
      ========================================================================== */
+  /* ==========================================================================
+     Delivery options (bag drawer + cart page)
+     Shows the same delivery options and prices as Shopify checkout for the
+     customer's PIN code, using Shopify's /cart/shipping_rates.json. The choice
+     here is a preview for the estimated total: checkout asks again.
+     PINs in data-local-pincodes also get the free "Local Delivery" option
+     (Shopify local delivery zone), which that endpoint does not always return.
+     ========================================================================== */
   class DeliveryManager {
     constructor() {
-      // Fee comes from snippets/founder-fee-cents.liquid via data-founder-fee
-      const feeEl = document.querySelector('#cart-delivery-selector[data-founder-fee], #drawer-delivery-selector[data-founder-fee]');
-      this.FEE_CENTS = feeEl ? (parseInt(feeEl.dataset.founderFee, 10) || 0) : 0;
-      this.FEE_TEXT = this.FEE_CENTS > 0 ? Utils.formatMoney(this.FEE_CENTS) : 'FREE';
-      this.STORAGE_KEY = 'laceyaan_founder_delivery';
+      this.PIN_KEY = 'laceyaan_delivery_pincode';
+      this.CHOICE_KEY = 'laceyaan_delivery_choice';
+      const localEl = document.querySelector('[data-local-pincodes]');
+      this.LOCAL_PINS = ((localEl && localEl.dataset.localPincodes) || '632014')
+        .split(',').map(p => p.trim()).filter(Boolean);
+      this.rates = [];
+      this.status = 'idle'; // idle | loading | ready | none | error
+      this.pin = '';
+      this.choice = '';
+      this.requestId = 0;
+      const baseEl = document.getElementById('cart-drawer-subtotal') || document.getElementById('cart-page-base-subtotal');
+      this.cartTotal = baseEl ? parseInt(baseEl.dataset.basePrice || '0', 10) : null;
+      this.reloadSoon = Utils.debounce(() => { if (this.pin) this.load(this.pin); }, 600);
+      this.saveSoon = Utils.debounce(() => this.saveAttributes(), 500);
+
+      document.addEventListener('laceyaan:pincode', (e) => this.load(e.detail && e.detail.code));
+      document.addEventListener('change', (e) => {
+        const radio = e.target.closest && e.target.closest('input[data-shipping-radio]');
+        if (radio) this.choose(radio.value);
+      });
+      document.addEventListener('input', (e) => {
+        if (e.target && e.target.id === 'cart-founder-vellore-address') this.saveSoon();
+      });
 
       this.init();
     }
 
     init() {
-      this.initCartPage();
-      this.initCartDrawer();
-      this.syncUI(this.isFounderSelected());
+      const pin = this.read(this.PIN_KEY);
+      if (pin && pin !== this.pin) {
+        this.load(pin);
+      } else {
+        this.render();
+      }
     }
 
-    isFounderSelected() {
-      const stored = localStorage.getItem(this.STORAGE_KEY);
-      if (stored === 'true') return true;
-      if (stored === 'false') return false;
-
-      // Check pre-rendered markup
-      const pageFounderRadio = document.querySelector('input[data-delivery-radio="founder"]');
-      if (pageFounderRadio && pageFounderRadio.checked) return true;
-
-      const drawerFounderRadio = document.querySelector('input[name="drawer_delivery_radio"][value="founder"]');
-      if (drawerFounderRadio && drawerFounderRadio.checked) return true;
-
-      return false;
+    read(key) {
+      try { return (localStorage.getItem(key) || '').trim(); } catch (e) { return ''; }
     }
 
-    setFounderSelected(selected) {
-      localStorage.setItem(this.STORAGE_KEY, selected ? 'true' : 'false');
-      this.syncUI(selected);
-      this.updateCartAttributes(selected);
-      this.syncLineItem(selected);
+    write(key, value) {
+      try { localStorage.setItem(key, value); } catch (e) { /* storage blocked */ }
     }
 
-    async syncLineItem(selected) {
-      // The founder fee is charged by the "Hand Delivered by Founder" shipping rate at
-      // checkout. Adding a fee product as well would double-charge, so only remove any
-      // leftover fee line from older carts.
-      if (selected) return;
-      const pageSelector = document.getElementById('cart-delivery-selector') || document.getElementById('drawer-delivery-selector');
-      const variantId = pageSelector ? pageSelector.dataset.founderVariantId : null;
+    // Shopify needs a state with the PIN; try the likely ones for its first two digits
+    stateCandidates(pin) {
+      const p = parseInt(String(pin).slice(0, 2), 10);
+      const table = [
+        [11, 11, ['Delhi']],
+        [12, 13, ['Haryana', 'Punjab', 'Chandigarh', 'Himachal Pradesh']],
+        [14, 15, ['Punjab']],
+        [16, 16, ['Chandigarh', 'Punjab', 'Haryana']],
+        [17, 17, ['Himachal Pradesh']],
+        [18, 19, ['Jammu and Kashmir', 'Ladakh']],
+        [20, 23, ['Uttar Pradesh']],
+        [24, 24, ['Uttar Pradesh', 'Uttarakhand']],
+        [25, 25, ['Uttar Pradesh']],
+        [26, 26, ['Uttarakhand', 'Uttar Pradesh']],
+        [27, 28, ['Uttar Pradesh']],
+        [30, 34, ['Rajasthan']],
+        [36, 39, ['Gujarat', 'Dadra and Nagar Haveli and Daman and Diu', 'Daman and Diu', 'Dadra and Nagar Haveli']],
+        [40, 40, ['Maharashtra', 'Goa']],
+        [41, 44, ['Maharashtra']],
+        [45, 48, ['Madhya Pradesh']],
+        [49, 49, ['Chhattisgarh']],
+        [50, 50, ['Telangana', 'Andhra Pradesh']],
+        [51, 53, ['Andhra Pradesh', 'Telangana']],
+        [56, 59, ['Karnataka']],
+        [60, 64, ['Tamil Nadu', 'Puducherry']],
+        [67, 69, ['Kerala', 'Lakshadweep', 'Puducherry']],
+        [70, 74, ['West Bengal', 'Sikkim', 'Andaman and Nicobar Islands']],
+        [75, 77, ['Odisha']],
+        [78, 78, ['Assam']],
+        [79, 79, ['Meghalaya', 'Arunachal Pradesh', 'Manipur', 'Mizoram', 'Nagaland', 'Tripura', 'Assam']],
+        [80, 85, ['Bihar', 'Jharkhand']]
+      ];
+      const row = table.find(([from, to]) => p >= from && p <= to);
+      return row ? row[2] : [];
+    }
 
+    async fetchRates(pin) {
+      for (const state of this.stateCandidates(pin)) {
+        const qs = new URLSearchParams({
+          'shipping_address[zip]': pin,
+          'shipping_address[country]': 'India',
+          'shipping_address[province]': state
+        });
+        const res = await fetch(`/cart/shipping_rates.json?${qs}`, { headers: { Accept: 'application/json' } });
+        if (res.status === 422) continue; // PIN does not belong to this state
+        if (!res.ok) throw new Error(`shipping rates ${res.status}`);
+        const data = await res.json();
+        return (data.shipping_rates || []).map(r => ({
+          name: String(r.presentment_name || r.name || 'Delivery'),
+          cents: Math.round(parseFloat(r.price) * 100) || 0,
+          days: Array.isArray(r.delivery_days) ? r.delivery_days : []
+        }));
+      }
+      return []; // PIN not recognised
+    }
+
+    async load(pin) {
+      pin = String(pin || '').trim();
+      if (!/^[1-9][0-9]{5}$/.test(pin)) return;
+      this.pin = pin;
+      const id = ++this.requestId;
+      this.status = 'loading';
+      this.render();
+
+      let rates = null;
       try {
-        const res = await fetch('/cart.js');
-        if (!res.ok) return;
-        const cart = await res.json();
-        const founderItem = cart.items.find(item => 
-          (variantId && item.variant_id == variantId) ||
-          item.title.toLowerCase().includes('founder') ||
-          (item.product_title && item.product_title.toLowerCase().includes('founder'))
-        );
-
-        if (selected && !founderItem && variantId) {
-          await fetch('/cart/add.js', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items: [{ id: parseInt(variantId, 10), quantity: 1 }] })
-          });
-          if (window.Laceyaan.cartDrawer) await window.Laceyaan.cartDrawer.refresh();
-        } else if (!selected && founderItem) {
-          await fetch('/cart/change.js', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: founderItem.key, quantity: 0 })
-          });
-          if (window.Laceyaan.cartDrawer) await window.Laceyaan.cartDrawer.refresh();
-        }
+        rates = await this.fetchRates(pin);
       } catch (e) {
-        console.debug('Line item sync error:', e);
+        console.debug('Delivery options:', e);
       }
+      if (id !== this.requestId) return; // a newer PIN was entered meanwhile
+
+      if (rates === null) {
+        this.rates = [];
+        this.status = 'error';
+      } else {
+        const isLocal = r => /local/i.test(r.name);
+        if (this.LOCAL_PINS.includes(pin) && !rates.some(isLocal)) {
+          rates.unshift({ name: 'Local Delivery', cents: 0, days: [] });
+        }
+        rates.sort((a, b) => (isLocal(b) ? 1 : 0) - (isLocal(a) ? 1 : 0));
+        this.rates = rates;
+        this.status = rates.length ? 'ready' : 'none';
+      }
+
+      const saved = this.read(this.CHOICE_KEY);
+      if (this.rates.some(r => r.name === saved)) {
+        this.choice = saved;
+      } else {
+        const standard = this.rates.find(r => /standard/i.test(r.name));
+        this.choice = (standard || this.rates[0] || {}).name || '';
+      }
+
+      this.render();
+      this.saveAttributes();
     }
 
-    updateCartAttributes(selected) {
+    choose(name) {
+      if (!this.rates.some(r => r.name === name)) return;
+      this.choice = name;
+      this.write(this.CHOICE_KEY, name);
+      this.render();
+      this.saveAttributes();
+    }
+
+    selected() {
+      return this.status === 'ready' ? (this.rates.find(r => r.name === this.choice) || null) : null;
+    }
+
+    priceText(cents) {
+      return cents > 0 ? Utils.formatMoney(cents) : 'FREE';
+    }
+
+    shortName(name) {
+      return name.replace(/\s*\(.*\)\s*$/, '');
+    }
+
+    subText(rate) {
+      if (/local/i.test(rate.name)) return `Free for PIN ${this.LOCAL_PINS.join(', ')} (VIT Vellore)`;
+      const d = rate.days;
+      if (d.length >= 2 && d[0] !== d[1]) return `Delivered in about ${d[0]}–${d[1]} days`;
+      if (d.length >= 1 && d[0] > 0) return `Delivered in about ${d[0]} day${d[0] === 1 ? '' : 's'}`;
+      return '';
+    }
+
+    message(isDrawer) {
+      if (this.status === 'loading') return `Checking delivery options for ${this.pin}…`;
+      if (this.status === 'error') return 'Could not load delivery options right now. You will see them at checkout.';
+      if (this.status === 'none') return `No delivery options found for ${this.pin}. Please check the PIN code.`;
+      return isDrawer
+        ? 'Enter your PIN code above to see delivery options and prices.'
+        : 'Enter your PIN code in Estimated Delivery to see delivery options and prices.';
+    }
+
+    el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
+    }
+
+    radio(name, rate, on) {
+      const input = this.el('input', 'visually-hidden');
+      input.type = 'radio';
+      input.name = name;
+      input.value = rate.name;
+      input.checked = on;
+      input.dataset.shippingRadio = '';
+      return input;
+    }
+
+    pageRow(rate, on) {
+      const label = this.el('label', `delivery-option-box${on ? ' is-selected' : ''}`);
+      const indicator = this.el('div', 'delivery-box-indicator');
+      indicator.appendChild(this.el('span', 'radio-dot'));
+      const content = this.el('div', 'delivery-box-content');
+      const top = this.el('div', 'delivery-box-top');
+      top.append(
+        this.el('span', 'delivery-name', rate.name),
+        this.el('span', `delivery-price${rate.cents > 0 ? '' : ' free'}`, this.priceText(rate.cents))
+      );
+      content.appendChild(top);
+      const sub = this.subText(rate);
+      if (sub) content.appendChild(this.el('p', 'delivery-desc', sub));
+      label.append(this.radio('shipping_choice_page', rate, on), indicator, content);
+      return label;
+    }
+
+    drawerRow(rate, on) {
+      const label = this.el('label', `drawer-delivery-pill${on ? ' is-selected' : ''}`);
+      const info = this.el('div', 'pill-info');
+      info.appendChild(this.el('span', 'pill-title', rate.name));
+      const sub = this.subText(rate);
+      if (sub) info.appendChild(this.el('span', 'pill-sub', sub));
+      label.append(
+        this.radio('shipping_choice_drawer', rate, on),
+        this.el('span', 'pill-dot'),
+        info,
+        this.el('span', `pill-price${rate.cents > 0 ? '' : ' free'}`, this.priceText(rate.cents))
+      );
+      return label;
+    }
+
+    render() {
+      const sel = this.selected();
+      document.querySelectorAll('[data-shipping-options]').forEach(box => {
+        const list = box.querySelector('[data-shipping-list]');
+        if (!list) return;
+        const isDrawer = box.id === 'drawer-delivery-selector';
+        list.textContent = '';
+        if (this.status !== 'ready') {
+          list.appendChild(this.el('p', 'shipping-options-msg', this.message(isDrawer)));
+          return;
+        }
+        this.rates.forEach(rate => {
+          list.appendChild(isDrawer ? this.drawerRow(rate, rate === sel) : this.pageRow(rate, rate === sel));
+        });
+      });
+
+      const details = document.getElementById('cart-founder-vellore-details');
+      if (details) details.style.display = sel && /founder|local/i.test(sel.name) ? 'block' : 'none';
+
+      this.updateTotals();
+    }
+
+    updateTotals() {
+      const sel = this.selected();
+      const shipping = sel ? sel.cents : 0;
+      const targets = [
+        { base: 'cart-page-base-subtotal', row: 'cart-shipping-row', total: 'cart-page-final-total', totalRow: null },
+        { base: 'cart-drawer-subtotal', row: 'drawer-shipping-row', total: 'drawer-final-total-amount', totalRow: 'drawer-final-total-row' }
+      ];
+      targets.forEach(t => {
+        const baseEl = document.getElementById(t.base);
+        if (!baseEl) return;
+        const base = parseInt(baseEl.dataset.basePrice || '0', 10);
+        const row = document.getElementById(t.row);
+        if (row) {
+          row.style.display = sel ? 'flex' : 'none';
+          const nameEl = row.querySelector('[data-shipping-name]');
+          const amountEl = row.querySelector('[data-shipping-amount]');
+          if (sel && nameEl) nameEl.textContent = `Shipping (${this.shortName(sel.name)})`;
+          if (sel && amountEl) amountEl.textContent = this.priceText(shipping);
+        }
+        const totalEl = document.getElementById(t.total);
+        if (totalEl) totalEl.textContent = Utils.formatMoney(base + shipping);
+        if (t.totalRow) {
+          const totalRow = document.getElementById(t.totalRow);
+          if (totalRow) totalRow.style.display = sel ? 'flex' : 'none';
+        }
+      });
+    }
+
+    saveAttributes() {
+      const sel = this.selected();
       const addressInput = document.getElementById('cart-founder-vellore-address');
-      const velloreAddress = (addressInput && addressInput.value) ? addressInput.value.trim() : '';
-
+      const needsAddress = sel && /founder|local/i.test(sel.name);
       const attributes = {
-        'Delivery Method': selected ? `Hand Delivered by Founder (${this.FEE_TEXT} - VIT Vellore 632014)` : 'Standard Atelier Shipping',
-        'Founder Delivery Fee': selected ? this.FEE_TEXT : '',
-        'Delivery City': selected ? 'VIT Vellore (PIN 632014)' : '',
-        'delivery_method': selected ? 'Hand Delivered by Founder' : 'Standard'
+        'Preferred Delivery': sel ? `${sel.name} (${this.priceText(sel.cents)})` : '',
+        'founder_delivery_vellore_address': needsAddress && addressInput ? addressInput.value.trim() : '',
+        // values written by the old delivery selector
+        'Delivery Method': '',
+        'delivery_method': '',
+        'Founder Delivery Fee': '',
+        'Delivery City': ''
       };
-
-      if (selected && velloreAddress) {
-        attributes['founder_delivery_vellore_address'] = velloreAddress;
-      }
-
       fetch('/cart/update.js', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ attributes })
-      }).catch(err => console.debug('Cart attribute update sync:', err));
+      }).catch(err => console.debug('Delivery attributes:', err));
     }
 
-    syncUI(selected) {
-      // 1. Sync Cart Page (main-cart.liquid)
-      const pageSelector = document.getElementById('cart-delivery-selector');
-      if (pageSelector) {
-        const standardBox = pageSelector.querySelector('[data-delivery-type="standard"]');
-        const founderBox = pageSelector.querySelector('[data-delivery-type="founder"]');
-        const standardRadio = pageSelector.querySelector('input[data-delivery-radio="standard"]');
-        const founderRadio = pageSelector.querySelector('input[data-delivery-radio="founder"]');
-        const velloreDetails = document.getElementById('cart-founder-vellore-details');
-        const founderFeeRow = document.getElementById('cart-founder-fee-row');
-        const baseSubtotalEl = document.getElementById('cart-page-base-subtotal');
-        const finalTotalEl = document.getElementById('cart-page-final-total');
-
-        if (standardBox) standardBox.classList.toggle('is-selected', !selected);
-        if (founderBox) founderBox.classList.toggle('is-selected', selected);
-        if (standardRadio) standardRadio.checked = !selected;
-        if (founderRadio) founderRadio.checked = selected;
-
-        if (velloreDetails) {
-          velloreDetails.style.display = selected ? 'block' : 'none';
-        }
-        if (founderFeeRow) {
-          founderFeeRow.style.display = selected ? 'flex' : 'none';
-        }
-
-        if (baseSubtotalEl && finalTotalEl) {
-          const baseCents = parseInt(baseSubtotalEl.dataset.basePrice || '0', 10);
-          const finalCents = selected ? (baseCents + this.FEE_CENTS) : baseCents;
-          finalTotalEl.textContent = Utils.formatMoney(finalCents);
-        }
-      }
-
-      // 2. Sync Cart Drawer (cart-drawer.liquid)
-      const drawerSelector = document.getElementById('drawer-delivery-selector');
-      if (drawerSelector) {
-        const drawerStandardPill = drawerSelector.querySelector('[data-drawer-delivery="standard"]');
-        const drawerFounderPill = drawerSelector.querySelector('[data-drawer-delivery="founder"]');
-        const drawerStandardRadio = drawerSelector.querySelector('input[name="drawer_delivery_radio"][value="standard"]');
-        const drawerFounderRadio = drawerSelector.querySelector('input[name="drawer_delivery_radio"][value="founder"]');
-        const drawerFeeRow = document.getElementById('drawer-founder-fee-row');
-        const drawerTotalRow = document.getElementById('drawer-final-total-row');
-        const drawerSubtotalEl = document.getElementById('cart-drawer-subtotal');
-        const drawerFinalTotalEl = document.getElementById('drawer-final-total-amount');
-        const drawerAttrMethod = document.getElementById('drawer-attr-delivery-method');
-        const drawerAttrFee = document.getElementById('drawer-attr-founder-fee');
-
-        if (drawerStandardPill) drawerStandardPill.classList.toggle('is-selected', !selected);
-        if (drawerFounderPill) drawerFounderPill.classList.toggle('is-selected', selected);
-        if (drawerStandardRadio) drawerStandardRadio.checked = !selected;
-        if (drawerFounderRadio) drawerFounderRadio.checked = selected;
-
-        if (drawerFeeRow) drawerFeeRow.style.display = selected ? 'flex' : 'none';
-        if (drawerTotalRow) drawerTotalRow.style.display = selected ? 'flex' : 'none';
-
-        if (drawerAttrMethod) {
-          drawerAttrMethod.value = selected ? `Hand Delivered by Founder (${this.FEE_TEXT} - VIT Vellore 632014)` : 'Standard Atelier Shipping';
-        }
-        if (drawerAttrFee) {
-          drawerAttrFee.value = selected ? this.FEE_TEXT : '';
-        }
-
-        if (drawerSubtotalEl && drawerFinalTotalEl) {
-          const baseCents = parseInt(drawerSubtotalEl.dataset.basePrice || '0', 10);
-          const finalCents = selected ? (baseCents + this.FEE_CENTS) : baseCents;
-          drawerFinalTotalEl.textContent = Utils.formatMoney(finalCents);
-        }
-      }
-    }
-
-    initCartPage() {
-      const pageSelector = document.getElementById('cart-delivery-selector');
-      if (!pageSelector) return;
-
-      const radios = pageSelector.querySelectorAll('.delivery-radio-input');
-      radios.forEach(radio => {
-        radio.addEventListener('change', () => {
-          const isFounder = radio.dataset.deliveryRadio === 'founder';
-          this.setFounderSelected(isFounder);
-        });
-      });
-
-      const boxes = pageSelector.querySelectorAll('.delivery-option-box');
-      boxes.forEach(box => {
-        box.addEventListener('click', (e) => {
-          if (e.target.matches('input')) return;
-          const isFounder = box.dataset.deliveryType === 'founder';
-          this.setFounderSelected(isFounder);
-        });
-      });
-
-      const addressInput = document.getElementById('cart-founder-vellore-address');
-      if (addressInput) {
-        addressInput.addEventListener('input', Utils.debounce(() => {
-          if (this.isFounderSelected()) {
-            this.updateCartAttributes(true);
-          }
-        }, 500));
-      }
-    }
-
-    initCartDrawer() {
-      const drawerSelector = document.getElementById('drawer-delivery-selector');
-      if (!drawerSelector) return;
-
-      const pills = drawerSelector.querySelectorAll('.drawer-delivery-pill');
-      pills.forEach(pill => {
-        pill.addEventListener('click', (e) => {
-          if (e.target.matches('input')) return;
-          const isFounder = pill.dataset.drawerDelivery === 'founder';
-          this.setFounderSelected(isFounder);
-        });
-      });
-
-      const radios = drawerSelector.querySelectorAll('input[name="drawer_delivery_radio"]');
-      radios.forEach(radio => {
-        radio.addEventListener('change', () => {
-          const isFounder = radio.value === 'founder';
-          this.setFounderSelected(isFounder);
-        });
-      });
-    }
-
+    // Called by the bag and cart page whenever the cart changes
     updatePricesForCart(totalPriceCents) {
-      const isFounder = this.isFounderSelected();
-
-      // Update Cart Page subtotal base
-      const pageBaseEl = document.getElementById('cart-page-base-subtotal');
-      const pageFinalEl = document.getElementById('cart-page-final-total');
-      if (pageBaseEl) {
-        pageBaseEl.dataset.basePrice = totalPriceCents;
-        pageBaseEl.textContent = Utils.formatMoney(totalPriceCents);
-      }
-      if (pageFinalEl) {
-        const finalPrice = isFounder ? (totalPriceCents + this.FEE_CENTS) : totalPriceCents;
-        pageFinalEl.textContent = Utils.formatMoney(finalPrice);
-      }
-
-      // Update Cart Drawer base
-      const drawerSubtotalEl = document.getElementById('cart-drawer-subtotal');
-      const drawerFinalTotalEl = document.getElementById('drawer-final-total-amount');
-      if (drawerSubtotalEl) {
-        drawerSubtotalEl.dataset.basePrice = totalPriceCents;
-        drawerSubtotalEl.textContent = Utils.formatMoney(totalPriceCents);
-      }
-      if (drawerFinalTotalEl) {
-        const finalPrice = isFounder ? (totalPriceCents + this.FEE_CENTS) : totalPriceCents;
-        drawerFinalTotalEl.textContent = Utils.formatMoney(finalPrice);
-      }
-
-      this.syncUI(isFounder);
+      ['cart-page-base-subtotal', 'cart-drawer-subtotal'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.dataset.basePrice = totalPriceCents;
+        el.textContent = Utils.formatMoney(totalPriceCents);
+      });
+      const changed = this.cartTotal !== totalPriceCents;
+      this.cartTotal = totalPriceCents;
+      this.updateTotals();
+      if (changed && this.pin) this.reloadSoon(); // prices can depend on the cart
     }
   }
+
 
   /* ==========================================================================
      4. Predictive Live Search Modal
@@ -3943,6 +4014,7 @@
 
     saveAndBroadcast(code) {
       localStorage.setItem(this.STORAGE_KEY, code);
+      document.dispatchEvent(new CustomEvent('laceyaan:pincode', { detail: { code } }));
 
       // Update all widgets on the page
       document.querySelectorAll('[data-pincode-widget]').forEach(w => {

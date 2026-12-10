@@ -107,35 +107,12 @@
       {% render 'pincode-checker', context: 'drawer' %}
 
       <!-- Drawer Delivery Method Selector -->
-      {%- assign is_drawer_founder = false -%}
-      {%- if cart.attributes['delivery_method'] contains 'Founder' or cart.attributes['Delivery Method'] contains 'Founder' -%}
-        {%- assign is_drawer_founder = true -%}
-      {%- endif -%}
-      {%- capture founder_fee_raw -%}{% render 'founder-fee-cents' %}{%- endcapture -%}
-      {%- assign drawer_founder_fee_cents = founder_fee_raw | strip | plus: 0 -%}
-      {%- if drawer_founder_fee_cents == 0 -%}{%- assign founder_fee_text = 'FREE' -%}{%- assign founder_fee_label = 'FREE' -%}{%- else -%}{%- capture founder_fee_text -%}{{ drawer_founder_fee_cents | money }}{%- endcapture -%}{%- capture founder_fee_label -%}+ {{ drawer_founder_fee_cents | money }}{%- endcapture -%}{%- endif -%}
-      <div class="drawer-delivery-selector" id="drawer-delivery-selector" data-founder-fee="{{ drawer_founder_fee_cents }}">
+      <div class="drawer-delivery-selector" id="drawer-delivery-selector" data-shipping-options data-local-pincodes="632014">
         <div class="drawer-delivery-header">
-          <span class="drawer-delivery-label">DELIVERY METHOD</span>
+          <span class="drawer-delivery-label">DELIVERY OPTIONS</span>
         </div>
-        <div class="drawer-delivery-pills">
-          <label class="drawer-delivery-pill{% unless is_drawer_founder %} is-selected{% endunless %}" data-drawer-delivery="standard">
-            <input type="radio" name="drawer_delivery_radio" value="standard" class="visually-hidden"{% unless is_drawer_founder %} checked{% endunless %}>
-            <span class="pill-dot"></span>
-            <div class="pill-info">
-              <span class="pill-title">Standard Courier</span>
-            </div>
-            <span class="pill-price free">FREE</span>
-          </label>
-          <label class="drawer-delivery-pill founder-pill{% if is_drawer_founder %} is-selected{% endif %}" data-drawer-delivery="founder">
-            <input type="radio" name="drawer_delivery_radio" value="founder" class="visually-hidden"{% if is_drawer_founder %} checked{% endif %}>
-            <span class="pill-dot"></span>
-            <div class="pill-info">
-              <span class="pill-title">Hand Delivered by Founder</span>
-              <span class="pill-badge">VIT Vellore · PIN 632014</span>
-            </div>
-            <span class="pill-price founder-price{% if drawer_founder_fee_cents == 0 %} free{% endif %}">{{ founder_fee_label }}</span>
-          </label>
+        <div class="drawer-delivery-pills" data-shipping-list>
+          <p class="shipping-options-msg">Enter your PIN code above to see delivery options and prices.</p>
         </div>
       </div>
     </div>
@@ -148,27 +125,21 @@
       <span class="subtotal-amount" id="cart-drawer-subtotal" data-base-price="{{ cart.total_price }}">{{ cart.total_price | money }}</span>
     </div>
 
-    <!-- Drawer Founder Fee Breakdown Row -->
-    <div class="drawer-founder-row" id="drawer-founder-fee-row"{% unless is_drawer_founder %} style="display: none;"{% endunless %}>
-      <span class="drawer-fee-label">Founder Hand Delivery:</span>
-      <span class="drawer-fee-amount">{{ founder_fee_label }}</span>
+    <!-- Shipping for the selected delivery option -->
+    <div class="drawer-founder-row" id="drawer-shipping-row" style="display: none;">
+      <span class="drawer-fee-label" data-shipping-name>Shipping</span>
+      <span class="drawer-fee-amount" data-shipping-amount></span>
     </div>
 
-    <div class="drawer-final-total-row" id="drawer-final-total-row"{% unless is_drawer_founder %} style="display: none;"{% endunless %}>
+    <div class="drawer-final-total-row" id="drawer-final-total-row" style="display: none;">
       <span class="drawer-total-label">Estimated Total:</span>
-      {%- assign drawer_initial_total = cart.total_price -%}
-      {%- if is_drawer_founder -%}
-        {%- assign drawer_initial_total = drawer_initial_total | plus: drawer_founder_fee_cents -%}
-      {%- endif -%}
-      <span class="drawer-total-amount" id="drawer-final-total-amount">{{ drawer_initial_total | money }}</span>
+      <span class="drawer-total-amount" id="drawer-final-total-amount">{{ cart.total_price | money }}</span>
     </div>
 
     <p class="drawer-shipping-notice">{{ 'sections.cart.taxes_and_shipping_at_checkout' | t }}</p>
 
     <div class="drawer-actions-group">
       <form action="{{ routes.cart_url }}" method="post" id="cart-drawer-form" class="cart-drawer-form-action">
-        <input type="hidden" name="attributes[delivery_method]" id="drawer-attr-delivery-method" value="{% if is_drawer_founder %}Hand Delivered by Founder ({{ founder_fee_text }} - VIT Vellore 632014){% else %}Standard Atelier Shipping{% endif %}">
-        <input type="hidden" name="attributes[founder_delivery_fee]" id="drawer-attr-founder-fee" value="{% if is_drawer_founder %}{{ founder_fee_text }}{% endif %}">
         <button type="submit" name="checkout" class="btn-primary btn-checkout" id="drawer-checkout-btn">
           {% render 'icon-shield-check' %}
           <span id="drawer-checkout-text">{{ 'sections.cart.checkout' | t | default: 'PROCEED TO CHECKOUT' }}</span>
